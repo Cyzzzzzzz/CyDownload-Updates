@@ -1,0 +1,46 @@
+# 群晖 Synology DSM 7.x Container Manager 部署示例 [P1-20]
+# 说明：将 /volume1/data 整卷挂载到 /data，保证下载目录与媒体库位于同一文件系统，支持 BT 零拷贝硬链接保种归档。
+# 可选伴侣自动更新：在 .env 配置 CYD_UPDATER_HOOK_URL 与 CYD_UPDATER_HOOK_TOKEN 后，
+# 使用 docker compose --profile autoupdate up -d 启动 cydownload-updater。
+services:
+  cydownload:
+    image: ghcr.io/cyzzzzzzz/cydownload:stable
+    container_name: cydownload
+    restart: unless-stopped
+    stop_grace_period: 30s
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+    environment:
+      TZ: Asia/Shanghai
+      PUID: "1026"
+      PGID: "100"
+      UMASK: "002"
+      CHOWN_DIRS: "false"
+      CYD_MODE: nas
+      CYD_INSTANCE_NAME: 群晖 NAS
+      CYD_DATA_DIR: /config
+      CYD_DOWNLOAD_DIR: /data/downloads
+      CYD_UPDATER_HOOK_URL: "${CYD_UPDATER_HOOK_URL:-}"
+      CYD_UPDATER_HOOK_TOKEN: "${CYD_UPDATER_HOOK_TOKEN:-}"
+    ports:
+      - "8080:8080"
+      - "6881:6881/tcp"
+      - "6881:6881/udp"
+    volumes:
+      - /volume1/docker/cydownload:/config
+      - /volume1/data:/data
+
+  cydownload-updater:
+    image: containrrr/watchtower:latest
+    container_name: cydownload-updater
+    profiles: ["autoupdate"]
+    restart: unless-stopped
+    command: --http-api-update --label-enable --cleanup
+    environment:
+      TZ: Asia/Shanghai
+      WATCHTOWER_HTTP_API_UPDATE: "true"
+      WATCHTOWER_HTTP_API_TOKEN: "${CYD_UPDATER_HOOK_TOKEN:?请先在 .env 中设置 CYD_UPDATER_HOOK_TOKEN}"
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_NO_STARTUP_MESSAGE: "true"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock

@@ -1,0 +1,46 @@
+# 飞牛 fnOS Docker Compose 部署示例 [P1-20]
+# 说明：配置目录务必位于本地 SSD/NVMe 存储池（切勿放在远程 SMB 挂载目录，避免 SQLite WAL 锁冲突）。
+# 可选伴侣自动更新：在 .env 配置 CYD_UPDATER_HOOK_URL 与 CYD_UPDATER_HOOK_TOKEN 后，
+# 使用 docker compose --profile autoupdate up -d 启动 cydownload-updater。
+services:
+  cydownload:
+    image: ghcr.io/cyzzzzzzz/cydownload:stable
+    container_name: cydownload
+    restart: unless-stopped
+    stop_grace_period: 30s
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+    environment:
+      TZ: Asia/Shanghai
+      PUID: "1000"
+      PGID: "1000"
+      UMASK: "002"
+      CHOWN_DIRS: "false"
+      CYD_MODE: nas
+      CYD_INSTANCE_NAME: 飞牛 NAS
+      CYD_DATA_DIR: /config
+      CYD_DOWNLOAD_DIR: /data/downloads
+      CYD_UPDATER_HOOK_URL: "${CYD_UPDATER_HOOK_URL:-}"
+      CYD_UPDATER_HOOK_TOKEN: "${CYD_UPDATER_HOOK_TOKEN:-}"
+    ports:
+      - "8080:8080"
+      - "6881:6881/tcp"
+      - "6881:6881/udp"
+    volumes:
+      - /vol1/1000/docker/cydownload:/config
+      - /vol1/1000/media:/data
+
+  cydownload-updater:
+    image: containrrr/watchtower:latest
+    container_name: cydownload-updater
+    profiles: ["autoupdate"]
+    restart: unless-stopped
+    command: --http-api-update --label-enable --cleanup
+    environment:
+      TZ: Asia/Shanghai
+      WATCHTOWER_HTTP_API_UPDATE: "true"
+      WATCHTOWER_HTTP_API_TOKEN: "${CYD_UPDATER_HOOK_TOKEN:?请先在 .env 中设置 CYD_UPDATER_HOOK_TOKEN}"
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_NO_STARTUP_MESSAGE: "true"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock

@@ -1,0 +1,67 @@
+# syntax=docker/dockerfile:1.7
+# Zero-source multi-arch GHCR runtime built solely from signed Release binaries [P1-21]
+FROM debian:bookworm-slim
+ARG TARGETARCH=amd64
+ARG VERSION=v2.0.0
+LABEL org.opencontainers.image.source="https://github.com/Cyzzzzzzz/CyDownload-Updates"
+
+ARG YTDLP_VERSION=2026.12.12
+ARG YTDLP_SHA256=76b13e5485f34841bf10807be1103bb9d8e0551c0aef9aedbfd0e8eb69d9d974
+ARG YTDLP_EJS_VERSION=0.9.0
+ARG YTDLP_EJS_SHA256=26645e3c6ef8cf9fe1ecd99fbbc56c4e2571ee00d0e405bf042b8ceeed55659b
+ARG GALLERYDL_VERSION=1.32.22
+ARG GALLERYDL_SHA256=f174599733cb80aa579efc14304850de9b1704f217b220b52bbd34f9d5187655
+ARG DENO_VERSION=2.9.9
+ARG DENO_AMD64_SHA256=f7ecb463b29d75a766566ef8cb70b1c0ca22985c99e6039fcf1155157eaf3cd1
+ARG DENO_ARM64_SHA256=f693a51b9181a30ec4d5c93dbe56783663a0557ba2c7cba45115cbf35d1d48bc
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl ffmpeg gosu python3 python3-pip python3-requests tzdata \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN set -eux; \
+    mkdir -p /tmp/wheels /opt/cydownload/tools /config /data/downloads; \
+    pip3 download --no-cache-dir --no-deps --only-binary=:all: -d /tmp/wheels \
+      "yt-dlp==${YTDLP_VERSION}" "yt-dlp-ejs==${YTDLP_EJS_VERSION}" \
+      "gallery-dl==${GALLERYDL_VERSION}" "deno==${DENO_VERSION}"; \
+    if [ "$TARGETARCH" = "arm64" ]; then \
+      DENO_WHL="deno-${DENO_VERSION}-py3-none-manylinux_2_27_aarch64.whl"; \
+      DENO_SUM="${DENO_ARM64_SHA256}"; \
+    else \
+      DENO_WHL="deno-${DENO_VERSION}-py3-none-manylinux_2_27_x86_64.whl"; \
+      DENO_SUM="${DENO_AMD64_SHA256}"; \
+    fi; \
+    printf '%s  /tmp/wheels/yt_dlp-%s-py3-none-any.whl\n' "$YTDLP_SHA256" "$YTDLP_VERSION" > /tmp/SHA256SUMS; \
+    printf '%s  /tmp/wheels/yt_dlp_ejs-%s-py3-none-any.whl\n' "$YTDLP_EJS_SHA256" "$YTDLP_EJS_VERSION" >> /tmp/SHA256SUMS; \
+    printf '%s  /tmp/wheels/gallery_dl-%s-py3-none-any.whl\n' "$GALLERYDL_SHA256" "$GALLERYDL_VERSION" >> /tmp/SHA256SUMS; \
+    printf '%s  /tmp/wheels/%s\n' "$DENO_SUM" "$DENO_WHL" >> /tmp/SHA256SUMS; \
+    sha256sum -c /tmp/SHA256SUMS; \
+    pip3 install --no-cache-dir --break-system-packages --no-index --no-deps /tmp/wheels/*.whl; \
+    rm -rf /tmp/wheels /tmp/SHA256SUMS; \
+    for bin in yt-dlp gallery-dl deno; do \
+      ln -sf "/usr/local/bin/$bin" "/opt/cydownload/tools/$bin"; \
+    done; \
+    printf '{"yt-dlp":"%s","gallery-dl":"%s","deno":"%s"}\n' \
+      "$YTDLP_VERSION" "$GALLERYDL_VERSION" "$DENO_VERSION" \
+      > /opt/cydownload/tools/manifest.json
+
+COPY bin/linux-${TARGETARCH}/cydownload /usr/local/bin/cydownload
+COPY deploy/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/cydownload /usr/local/bin/entrypoint.sh
+
+ENV CYD_MODE=nas \
+    CYD_VERSION=${VERSION} \
+    CYD_LISTEN_ADDR=0.0.0.0:8080 \
+    URL_PREFIX="" \
+    CYD_DATA_DIR=/config \
+    CYD_DOWNLOAD_DIR=/data/downloads \
+    PUID=1000 PGID=1000 UMASK=002 CHOWN_DIRS=false \
+    PATH="/config/tools:/opt/cydownload/tools:${PATH}"
+
+EXPOSE 8080 6881 6881/udp
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD sh -ec 'ADDR="${CYD_LISTEN_ADDR:-0.0.0.0:8080}"; PORT="${ADDR##*:}"; PFX="${URL_PREFIX%/}"; [ -n "$PFX" ] && [ "${PFX#/}" = "$PFX" ] && PFX="/$PFX"; curl -fsS "http://127.0.0.1:${PORT}${PFX}/api/v1/health" >/dev/null'
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+CMD ["/usr/local/bin/cydownload"]
