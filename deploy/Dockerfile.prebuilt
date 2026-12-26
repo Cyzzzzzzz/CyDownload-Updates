@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Zero-source multi-arch GHCR runtime built solely from signed Release binaries [P1-21]
 FROM debian:bookworm-slim
-ARG TARGETARCH=amd64
+ARG TARGETARCH
 ARG VERSION=v2.0.0
 LABEL org.opencontainers.image.source="https://github.com/Cyzzzzzzz/CyDownload-Updates"
 
@@ -24,7 +24,8 @@ RUN set -eux; \
     pip3 download --no-cache-dir --no-deps --only-binary=:all: -d /tmp/wheels \
       "yt-dlp==${YTDLP_VERSION}" "yt-dlp-ejs==${YTDLP_EJS_VERSION}" \
       "gallery-dl==${GALLERYDL_VERSION}" "deno==${DENO_VERSION}"; \
-    if [ "$TARGETARCH" = "arm64" ]; then \
+    ARCH="${TARGETARCH:-$(dpkg --print-architecture)}"; \
+    if [ "$ARCH" = "arm64" ]; then \
       DENO_WHL="deno-${DENO_VERSION}-py3-none-manylinux_2_27_aarch64.whl"; \
       DENO_SUM="${DENO_ARM64_SHA256}"; \
     else \
