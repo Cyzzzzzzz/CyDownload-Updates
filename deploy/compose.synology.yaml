@@ -17,7 +17,7 @@ services:
       UMASK: "002"
       CHOWN_DIRS: "false"
       CYD_MODE: nas
-      CYD_INSTANCE_NAME: 群晖 NAS
+      CYD_INSTANCE_NAME: "群晖 NAS"
       CYD_DATA_DIR: /config
       CYD_DOWNLOAD_DIR: /data/downloads
       CYD_UPDATER_HOOK_URL: "${CYD_UPDATER_HOOK_URL:-}"
